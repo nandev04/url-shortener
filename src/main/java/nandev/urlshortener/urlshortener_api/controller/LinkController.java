@@ -3,7 +3,6 @@ package nandev.urlshortener.urlshortener_api.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nandev.urlshortener.urlshortener_api.dtos.LinkRequest;
-import nandev.urlshortener.urlshortener_api.dtos.LinkResponse;
 import nandev.urlshortener.urlshortener_api.model.Link;
 import nandev.urlshortener.urlshortener_api.service.LinkService;
 import org.springframework.http.HttpStatus;
