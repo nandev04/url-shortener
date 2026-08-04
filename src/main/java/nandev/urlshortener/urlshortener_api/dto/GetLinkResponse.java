@@ -1,4 +1,4 @@
 package nandev.urlshortener.urlshortener_api.dto;
 
-public record LinkResponse(String shortUrl) {
+public record GetLinkResponse(String originalUrl) {
 }
