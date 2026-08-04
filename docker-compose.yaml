@@ -1,12 +1,11 @@
 services:
   mongodb-local:
-    image: amazon/dynamodb-local
-    container_name: dynamodb-local
+    image: mongo:8.0
+    container_name: mongo-local
     ports:
-      - "8000:8000"
+      - "27017:27017"
     volumes:
-      - dynamodb-data:/home/dynamodblocal/data
-    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
+      - mongo-data:/data/db
 
 volumes:
-  dynamodb-data:
+  mongo-data:
