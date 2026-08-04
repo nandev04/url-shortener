@@ -1,7 +1,7 @@
 package nandev.urlshortener.urlshortener_api.service;
 
 import lombok.RequiredArgsConstructor;
-import nandev.urlshortener.urlshortener_api.dtos.LinkRequest;
+import nandev.urlshortener.urlshortener_api.dto.LinkRequest;
 import nandev.urlshortener.urlshortener_api.model.Link;
 import nandev.urlshortener.urlshortener_api.repository.LinkRepository;
 import nandev.urlshortener.urlshortener_api.utils.Base62Util;
@@ -22,8 +22,9 @@ public class LinkServiceImpl implements LinkService {
 
         Link link = Link.builder()
                 .shortCode(slug)
-                .originalUrl(linkRequest.getUrl())
-                .createdAt(Instant.now()).expiresAt(expiresAt)
+                .originalUrl(linkRequest.url())
+                .createdAt(Instant.now())
+                .expiresAt(expiresAt)
                 .build();
 
         this.linkRepository.save(link);

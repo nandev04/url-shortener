@@ -12,9 +12,13 @@ import java.time.Instant;
 @NoArgsConstructor
 @DynamoDbBean
 public class Link {
-    @Getter(onMethod_ = @DynamoDbPartitionKey)
     private String shortCode;
     private String originalUrl;
     private Instant createdAt;
     private Long expiresAt;
+
+    @DynamoDbPartitionKey
+    public String getShortCode() {
+        return shortCode;
+    }
 }
