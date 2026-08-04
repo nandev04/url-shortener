@@ -1,5 +1,5 @@
 services:
-  dynamodb-local:
+  mongodb-local:
     image: amazon/dynamodb-local
     container_name: dynamodb-local
     ports:
