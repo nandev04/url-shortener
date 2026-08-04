@@ -1,11 +1,8 @@
 package nandev.urlshortener.urlshortener_api.repository;
 
 import nandev.urlshortener.urlshortener_api.model.Link;
+import org.springframework.data.mongodb.repository.MongoRepository;
 
-import java.util.Optional;
 
-public interface LinkRepository {
-    void save(Link linkEntity);
-
-//    Optional<Link> findByShortCode(String shortCode);
+public interface LinkRepository extends MongoRepository<Link, String> {
 }

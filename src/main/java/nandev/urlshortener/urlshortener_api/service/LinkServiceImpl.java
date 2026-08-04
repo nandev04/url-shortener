@@ -27,7 +27,7 @@ public class LinkServiceImpl implements LinkService {
                 .expiresAt(expiresAt)
                 .build();
 
-        this.linkRepository.save(link);
+        linkRepository.save(link);
 
         return link;
     }

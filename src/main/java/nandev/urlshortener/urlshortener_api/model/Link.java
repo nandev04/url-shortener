@@ -1,8 +1,8 @@
 package nandev.urlshortener.urlshortener_api.model;
 
 import lombok.*;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbBean;
-import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbPartitionKey;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
@@ -10,15 +10,13 @@ import java.time.Instant;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@DynamoDbBean
+@Getter
+@Document(collection = "Links")
 public class Link {
+    @Id
     private String shortCode;
     private String originalUrl;
     private Instant createdAt;
     private Long expiresAt;
 
-    @DynamoDbPartitionKey
-    public String getShortCode() {
-        return shortCode;
-    }
 }
