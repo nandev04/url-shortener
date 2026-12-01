@@ -9,23 +9,23 @@ import nandev.urlshortener.urlshortener_api.utils.Base62Util;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Random;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class LinkServiceImpl implements LinkService {
 
+    private static final int HASH_LENGTH = 8;
+
     private final LinkRepository linkRepository;
 
     public Link createShortUrl(CreateLinkRequest createLinkRequest) {
-        String slug = Base62Util.encode(new Random().nextLong(Long.MAX_VALUE));
-        Long expiresAt = Instant.now().plusSeconds(90L * 24 * 60 * 60).getEpochSecond();
+        String hash = generateHash();
 
         Link link = Link.builder()
-                .shortCode(slug)
+                .hash(hash)
                 .originalUrl(createLinkRequest.url())
                 .createdAt(Instant.now())
-                .expiresAt(expiresAt)
                 .build();
 
         linkRepository.save(link);
@@ -33,9 +33,15 @@ public class LinkServiceImpl implements LinkService {
         return link;
     }
 
-    public String getLinkRedirect(String shortCode) {
-        return linkRepository.findById(shortCode)
+    public String getLinkRedirect(String hash) {
+        return linkRepository.findById(hash)
                 .map(Link::getOriginalUrl)
                 .orElseThrow(LinkNotFoundException::new);
+    }
+
+    private String generateHash() {
+        // & Long.MAX_VALUE zera o bit de sinal: o Base62Util espera um valor não negativo.
+        long bits = UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE;
+        return Base62Util.encode(bits, HASH_LENGTH);
     }
 }
