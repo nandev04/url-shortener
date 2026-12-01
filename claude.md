@@ -36,6 +36,7 @@ O autor vem de Node.js/TypeScript e está aprendendo Java/Spring. Comparações 
 | Cache               | Redis, **somente** cache de links (limite de RAM)                                                       |
 | CDC de links        | MongoDB Change Streams → **worker Java próprio** → TimescaleDB                                          |
 | Eventos de clique   | SQS → Lambda → TimescaleDB                                                                              |
+| Fila em dev         | **ElasticMQ** (`softwaremill/elasticmq-native`), servidor compatível com a API do SQS                   |
 | Analytics           | TimescaleDB (PostgreSQL + extensão) via `spring-boot-starter-jdbc` + driver `org.postgresql:postgresql` |
 | Dashboard           | Streamlit (Python/pandas) ou Grafana                                                                    |
 | Deploy              | Render free tier, **512 MB de RAM**                                                                     |
@@ -252,6 +253,10 @@ ter query real.
 - **Redis restrito a cache de links**; não usar para sessão ou outros fins.
 - **CDC com worker próprio é intencional** (é o objeto de estudo); não trocar por publicação manual de eventos na API.
 - **Cliques via fila, não via CDC**: decisão consciente (evento é o próprio fato; tolerância a perda).
+- **ElasticMQ em dev, não LocalStack**: o ElasticMQ implementa só a API do SQS, e a imagem nativa tem
+  ~32 MB contra ~500 MB+ do LocalStack, que emula a AWS inteira. Como o projeto usa exclusivamente SQS
+  da AWS em dev, emular o resto é peso morto — e peso importa com 512 MB de deploy. O código não muda
+  entre dev e produção: só o `endpointOverride` do cliente SQS aponta para outro endereço.
 - **Redirect usa 302 (`HttpStatus.FOUND`), não 301**: o 301 é cacheado pelo navegador e os cliques seguintes nunca
   chegam à API — isso mataria o analytics, que é o objetivo do projeto. O custo é um hop a mais por clique.
 - Endpoints públicos de bancos gerenciados são aceitáveis; a proteção é credencial + TLS.
@@ -294,7 +299,23 @@ volumes:
 - `db/schema.sql` é montado em `/docker-entrypoint-initdb.d/` e roda só na **primeira** inicialização do volume (quando
   o diretório de dados está vazio), em ordem alfabética do nome do arquivo. Mudou o schema? `docker compose down -v` (
   apaga os dados) ou aplicar à mão via `psql`.
-- Redis e simulação de SQS (ex.: LocalStack) ainda a adicionar.
+- **ElasticMQ** ainda não está no arquivo real. Serviço a adicionar:
+  ```yaml
+  elasticmq-local:
+    image: softwaremill/elasticmq-native:1.7.1
+    container_name: elasticmq-local
+    ports:
+      - "9324:9324"
+    volumes:
+      - ./db/elasticmq.conf:/opt/elasticmq.conf:ro
+  ```
+  - Porta **9324** é a API REST compatível com SQS (a UI do ElasticMQ é um container separado na 3000,
+    opcional). A imagem `-native` é binário GraalVM: ~32 MB, contra ~129 MB da variante JVM.
+  - Filas podem ser declaradas no `elasticmq.conf` (bloco `queues { ... }`) ou criadas em runtime via
+    `CreateQueue`. Declarar no arquivo evita ordem de inicialização entre app e fila.
+  - `node-address.host = "*"` (default) faz a URL da fila usar o host da requisição — importante quando
+    a app roda fora do Docker e acessa via `localhost`.
+- Redis ainda a adicionar.
 
 `application.properties` (dev):
 
@@ -351,6 +372,8 @@ docker exec -it timescale-local psql -U postgres -d analytics -c "SELECT * FROM 
 - [ ] `LinkCdcWorker` (Change Stream → upsert + resume token)
 - [ ] Snapshot inicial do CDC
 - [ ] Cache Redis no redirect
+- [ ] ElasticMQ no compose + `elasticmq.conf` com a fila de cliques declarada
+- [ ] Dependência do cliente SQS (`software.amazon.awssdk:sqs`) e bean com `endpointOverride`
 - [ ] Publicação de eventos de clique no SQS
 - [ ] Lambda SQS → TimescaleDB
 - [ ] Suporte a UTMs
@@ -365,5 +388,4 @@ Autenticação, links por usuário, worker como processo separado e deploy de pr
 - Tratamento de colisão de hash.
 - Lambda de cliques: linguagem e forma de deploy (SAM, Serverless, console), ou trocar por um consumidor SQS no próprio
   Spring.
-- Simular SQS em dev (LocalStack?).
 - Mongo em produção (Atlas ou outro) e onde hospedar o worker.
