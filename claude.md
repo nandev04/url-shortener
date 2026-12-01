@@ -3,39 +3,45 @@
 ## O que é o projeto
 
 API de encurtamento de URL em Java/Spring Boot com **arquitetura orientada a eventos** e **analytics de cliques**.
-É um **projeto de estudo**: o objetivo principal é aprender event-driven architecture, CDC (Change Data Capture) e pipelines de dados. Parte do over-engineering é **intencional** (ex.: CDC com worker próprio sobre Change Streams). Não sugira simplificar essas partes só por serem "demais" para o tamanho do projeto.
+É um **projeto de estudo**: o objetivo principal é aprender event-driven architecture, CDC (Change Data Capture) e
+pipelines de dados. Parte do over-engineering é **intencional** (ex.: CDC com worker próprio sobre Change Streams). Não
+sugira simplificar essas partes só por serem "demais" para o tamanho do projeto.
 
-O autor vem de Node.js/TypeScript e está aprendendo Java/Spring. Comparações com o equivalente em Node (ex.: `pom.xml` ≈ `package.json`) ajudam.
+O autor vem de Node.js/TypeScript e está aprendendo Java/Spring. Comparações com o equivalente em Node (ex.: `pom.xml` ≈
+`package.json`) ajudam.
 
 ## Como trabalhar comigo
 
 - Responda em **português (PT-BR)**, de forma direta e concisa.
-- **Explique o mecanismo antes da solução**: por que algo funciona, o que o Spring/Mongo faz por baixo, qual o trade-off.
-- Estou aprendendo a sintaxe Java: prefira passos pequenos e explicados a gerar arquivos inteiros de uma vez. Gere código completo só quando eu pedir.
+- **Explique o mecanismo antes da solução**: por que algo funciona, o que o Spring/Mongo faz por baixo, qual o
+  trade-off.
+- Estou aprendendo a sintaxe Java: prefira passos pequenos e explicados a gerar arquivos inteiros de uma vez. Gere
+  código completo só quando eu pedir.
 - Antes de mudanças estruturais (nova dependência, novo pacote, mudança de arquitetura), proponha e espere confirmação.
 - Não adicione autenticação, sessão ou controle de acesso: está fora de escopo (ver "Decisões deliberadas").
 - Seja preciso tecnicamente; se uma ideia minha estiver errada, diga.
 
 ## Stack
 
-| Camada | Tecnologia |
-|---|---|
-| Linguagem / build | Java 21 (Amazon Corretto), Maven |
-| Framework | Spring Boot 4.1.0 (scaffold via Spring Initializr) |
-| Config | `application.properties` (**não** usar YAML) |
-| Boilerplate | Lombok |
-| Validação | `spring-boot-starter-validation` (Jakarta Bean Validation + Hibernate Validator) |
-| Testes | JUnit 6 (Jupiter) + Mockito + AssertJ + MockMvc, via `spring-boot-starter-webmvc-test` |
-| Documentação da API | OpenAPI 3 + Swagger UI via springdoc-openapi 3.1.1 (linha 3.x = Boot 4) |
-| Banco principal | **MongoDB em replica set** (`spring-boot-starter-data-mongodb`) |
-| Cache | Redis, **somente** cache de links (limite de RAM) |
-| CDC de links | MongoDB Change Streams → **worker Java próprio** → TimescaleDB |
-| Eventos de clique | SQS → Lambda → TimescaleDB |
-| Analytics | TimescaleDB (PostgreSQL + extensão) via `spring-boot-starter-jdbc` + driver `org.postgresql:postgresql` |
-| Dashboard | Streamlit (Python/pandas) ou Grafana |
-| Deploy | Render free tier, **512 MB de RAM** |
+| Camada              | Tecnologia                                                                                              |
+|---------------------|---------------------------------------------------------------------------------------------------------|
+| Linguagem / build   | Java 21 (Amazon Corretto), Maven                                                                        |
+| Framework           | Spring Boot 4.1.0 (scaffold via Spring Initializr)                                                      |
+| Config              | `application.properties` (**não** usar YAML)                                                            |
+| Boilerplate         | Lombok                                                                                                  |
+| Validação           | `spring-boot-starter-validation` (Jakarta Bean Validation + Hibernate Validator)                        |
+| Testes              | JUnit 6 (Jupiter) + Mockito + AssertJ + MockMvc, via `spring-boot-starter-webmvc-test`                  |
+| Documentação da API | OpenAPI 3 + Swagger UI via springdoc-openapi 3.1.1 (linha 3.x = Boot 4)                                 |
+| Banco principal     | **MongoDB em replica set** (`spring-boot-starter-data-mongodb`)                                         |
+| Cache               | Redis, **somente** cache de links (limite de RAM)                                                       |
+| CDC de links        | MongoDB Change Streams → **worker Java próprio** → TimescaleDB                                          |
+| Eventos de clique   | SQS → Lambda → TimescaleDB                                                                              |
+| Analytics           | TimescaleDB (PostgreSQL + extensão) via `spring-boot-starter-jdbc` + driver `org.postgresql:postgresql` |
+| Dashboard           | Streamlit (Python/pandas) ou Grafana                                                                    |
+| Deploy              | Render free tier, **512 MB de RAM**                                                                     |
 
-> Histórico: o projeto começou com DynamoDB + DynamoDB Streams → Lambda. Foi trocado por MongoDB + Change Streams + worker para estudar CDC "por dentro" (oplog, resume token, reconexão, idempotência), que no DynamoDB a AWS abstrai.
+> Histórico: o projeto começou com DynamoDB + DynamoDB Streams → Lambda. Foi trocado por MongoDB + Change Streams +
+> worker para estudar CDC "por dentro" (oplog, resume token, reconexão, idempotência), que no DynamoDB a AWS abstrai.
 
 ## Arquitetura
 
@@ -56,31 +62,42 @@ TimescaleDB (links + clicks, JOIN via SQL) ◄── Dashboard (usuário read-on
 ```
 
 Princípios:
-- **A API não sabe que existe CDC.** Na criação, ela só faz `save` no Mongo; o evento nasce do oplog. Nunca publicar o evento de link manualmente junto do `save` (problema do dual write).
-- **Clique é publicado direto na fila**: não há escrita principal no banco no redirect; o clique *é* o evento. Perder um clique ocasional é tolerável; atrasar o redirect não é.
+
+- **A API não sabe que existe CDC.** Na criação, ela só faz `save` no Mongo; o evento nasce do oplog. Nunca publicar o
+  evento de link manualmente junto do `save` (problema do dual write).
+- **Clique é publicado direto na fila**: não há escrita principal no banco no redirect; o clique *é* o evento. Perder um
+  clique ocasional é tolerável; atrasar o redirect não é.
 - **O redirect nunca espera o analytics.** Falha ao publicar no SQS é logada e não quebra o redirect.
-- Os dois caminhos são independentes: se o worker cair, redirects e cliques continuam; a réplica de `links` só atrasa e se atualiza a partir do token salvo.
+- Os dois caminhos são independentes: se o worker cair, redirects e cliques continuam; a réplica de `links` só atrasa e
+  se atualiza a partir do token salvo.
 - Mongo é a fonte da verdade dos links; TimescaleDB é réplica analítica.
-- Não usar o header `Referer` como origem do clique (não captura apps nativos, e-mail, mensageiros). Origem vem de **parâmetros UTM**.
+- Não usar o header `Referer` como origem do clique (não captura apps nativos, e-mail, mensageiros). Origem vem de *
+  *parâmetros UTM**.
 
 ## O worker de CDC (`LinkCdcWorker`)
 
 Processo de longa duração que consome o Change Stream da coleção `Links`.
 
-- Bean `@Component` + `ApplicationRunner`, ativado por `@ConditionalOnProperty(name = "cdc.enabled", havingValue = "true")`.
+- Bean `@Component` + `ApplicationRunner`, ativado por
+  `@ConditionalOnProperty(name = "cdc.enabled", havingValue = "true")`.
 - Roda numa **thread virtual** própria (`Thread.ofVirtual()`), sem bloquear o startup nem o HTTP.
-- `collection.watch().fullDocument(FullDocument.UPDATE_LOOKUP)`; ao iniciar, retoma com `resumeAfter(token)` se houver token salvo.
+- `collection.watch().fullDocument(FullDocument.UPDATE_LOOKUP)`; ao iniciar, retoma com `resumeAfter(token)` se houver
+  token salvo.
 - Para cada evento, **numa única transação do Postgres**: aplica a mudança e salva o resume token em `cdc_offsets`.
-  - `INSERT`/`UPDATE`/`REPLACE` → upsert na tabela `links` do Timescale (`ON CONFLICT (hash) DO UPDATE`).
-  - `DELETE` → remove da tabela `links` (não há endpoint de delete, mas o worker trata o evento por completude).
-  - Outros (`drop`, `rename`, `invalidate`) → logar.
+    - `INSERT`/`UPDATE`/`REPLACE` → upsert na tabela `links` do Timescale (`ON CONFLICT (hash) DO UPDATE`).
+    - `DELETE` → remove da tabela `links` (não há endpoint de delete, mas o worker trata o evento por completude).
+    - Outros (`drop`, `rename`, `invalidate`) → logar.
 - **Idempotência + token atômico = efeito exactly-once**: reprocessar um evento após queda produz o mesmo resultado.
 - Loop externo com retry/backoff: se o cursor cair, reconecta e retoma do último token.
-- Por ora roda **dentro da mesma app**. Com mais de uma instância da API, habilitar `cdc.enabled` em só uma, ou extrair para um processo separado (mesmo código, sem HTTP).
+- Por ora roda **dentro da mesma app**. Com mais de uma instância da API, habilitar `cdc.enabled` em só uma, ou extrair
+  para um processo separado (mesmo código, sem HTTP).
 
 Limites conhecidos:
-- **Snapshot inicial**: o Change Stream só vê mudanças a partir do início do watch. Se já houver links antes do worker subir: registrar o `operationTime`, copiar a coleção e iniciar com `startAtOperationTime`.
-- **Retenção do oplog**: se o worker ficar parado além do que o oplog guarda, o token fica inválido e é preciso refazer o snapshot.
+
+- **Snapshot inicial**: o Change Stream só vê mudanças a partir do início do watch. Se já houver links antes do worker
+  subir: registrar o `operationTime`, copiar a coleção e iniciar com `startAtOperationTime`.
+- **Retenção do oplog**: se o worker ficar parado além do que o oplog guarda, o token fica inválido e é preciso refazer
+  o snapshot.
 - `UPDATE_LOOKUP` traz o documento no momento da busca, não do evento (suficiente para upsert do estado atual).
 
 ## Estrutura de pacotes
@@ -99,111 +116,134 @@ config/       beans de configuração (Mongo, Postgres, SQS, Redis)
 cdc/          worker de CDC (ex.: LinkCdcWorker)
 ```
 
-Arquitetura MVC simples (pacote por camada técnica), escolhida conscientemente em vez de monólito modular/multi-módulo Maven ou pacote por feature.
+Arquitetura MVC simples (pacote por camada técnica), escolhida conscientemente em vez de monólito modular/multi-módulo
+Maven ou pacote por feature.
 
-**Exceções**: `ResourceNotFoundException` é uma classe abstrata base; cada exceção de domínio (ex.: `LinkNotFoundException`) a estende. O `GlobalExceptionHandler` trata só a base e devolve 404 + `ProblemDetail`, então não precisa ganhar um `@ExceptionHandler` novo a cada caso.
+**Exceções**: `ResourceNotFoundException` é uma classe abstrata base; cada exceção de domínio (ex.:
+`LinkNotFoundException`) a estende. O `GlobalExceptionHandler` trata só a base e devolve 404 + `ProblemDetail`, então
+não precisa ganhar um `@ExceptionHandler` novo a cada caso.
 
 ## Convenções de código
 
 - **Injeção de dependência por construtor**, com campos `final`. Nada de `@Autowired` em campo.
-- Beans Spring (controllers, services, configs, worker) são singletons **stateless** (o estado do worker, o token, fica no banco, não em campo).
+- Beans Spring (controllers, services, configs, worker) são singletons **stateless** (o estado do worker, o token, fica
+  no banco, não em campo).
 - DTOs e entidades são instanciados manualmente (`new` ou builder).
 - **DTOs de request e response separados**, mesmo para uma única operação:
-  - Request: validações (`@NotBlank`, `@URL`) e `@Valid` no controller.
-  - Response: `record` Java, com campos gerados pelo servidor.
+    - Request: validações (`@NotBlank`, `@URL`) e `@Valid` no controller.
+    - Response: `record` Java, com campos gerados pelo servidor.
 - `@Builder` (Lombok) para entidades com muitos campos/opcionais; `new` direto para records pequenos.
 - Controllers retornam `ResponseEntity<...>`.
 - SQL do Timescale via `JdbcTemplate` + `TransactionTemplate` (sem JPA para o lado analítico).
 
 ## Testes
 
-Pirâmide: unitários na maioria, `@WebMvcTest` para a camada web, integração só onde o valor justificar subir infraestrutura.
+Pirâmide: unitários na maioria, `@WebMvcTest` para a camada web, integração só onde o valor justificar subir
+infraestrutura.
 
-- **Unitário de service**: JUnit + Mockito puro, **sem contexto Spring**. `@ExtendWith(MockitoExtension.class)`, `@Mock LinkRepository`, `@InjectMocks LinkServiceImpl`. Roda em milissegundos porque não há container de DI nem Mongo envolvidos — é a injeção por construtor que torna isso possível.
-- **Controller**: `@WebMvcTest(LinkController.class)` + `MockMvc`. Sobe só a fatia web (conversão JSON, Bean Validation, `GlobalExceptionHandler`) e troca o service por um dublê — sem servidor HTTP real e sem Mongo, porque o slice não inclui as auto-configurações de persistência.
-- **`@WebMvcTest` mudou de pacote no Boot 4**: agora é `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`, não mais `org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest` (vem do módulo novo `spring-boot-webmvc-test`). O import antigo não existe mais.
-- **Dublê dentro de contexto Spring**: usar **`@MockitoBean`**, nunca `@MockBean`. O `@MockBean` foi **removido** no Spring Boot 4 / Spring Framework 7; a maioria dos tutoriais na internet ainda mostra o antigo e não compila aqui.
+- **Unitário de service**: JUnit + Mockito puro, **sem contexto Spring**. `@ExtendWith(MockitoExtension.class)`,
+  `@Mock LinkRepository`, `@InjectMocks LinkServiceImpl`. Roda em milissegundos porque não há container de DI nem Mongo
+  envolvidos — é a injeção por construtor que torna isso possível.
+- **Controller**: `@WebMvcTest(LinkController.class)` + `MockMvc`. Sobe só a fatia web (conversão JSON, Bean Validation,
+  `GlobalExceptionHandler`) e troca o service por um dublê — sem servidor HTTP real e sem Mongo, porque o slice não
+  inclui as auto-configurações de persistência.
+- **`@WebMvcTest` mudou de pacote no Boot 4**: agora é `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`,
+  não mais `org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest` (vem do módulo novo
+  `spring-boot-webmvc-test`). O import antigo não existe mais.
+- **Dublê dentro de contexto Spring**: usar **`@MockitoBean`**, nunca `@MockBean`. O `@MockBean` foi **removido** no
+  Spring Boot 4 / Spring Framework 7; a maioria dos tutoriais na internet ainda mostra o antigo e não compila aqui.
 - Asserções com AssertJ (`assertThat(x).isEqualTo(y)`), não `assertEquals`.
-- Nenhum teste unitário pode depender de Mongo de verdade. `@SpringBootTest` fica reservado para integração; se precisar de banco real, Testcontainers (dependência nova — propor antes).
-- Nomes: `<Classe>Test` para unitário, `<Classe>IT` para integração. O surefire roda só o primeiro padrão, então **os `*IT` não rodam no `./mvnw test`** — é de propósito (não dependem de infra ligada). Para rodá-los em CI, adicionar o `maven-failsafe-plugin`.
-- Asserções de resposta HTTP com `MockMvcResultMatchers` (`status()`, `header()`, `jsonPath()`). O `MockMvcTester` (AssertJ-nativo) também está disponível, mas o projeto usa a API clássica por ser a mais documentada.
+- Nenhum teste unitário pode depender de Mongo de verdade. `@SpringBootTest` fica reservado para integração; se precisar
+  de banco real, Testcontainers (dependência nova — propor antes).
+- Nomes: `<Classe>Test` para unitário, `<Classe>IT` para integração. O surefire roda só o primeiro padrão, então *
+  *os `*IT` não rodam no `./mvnw test`** — é de propósito (não dependem de infra ligada). Para rodá-los em CI, adicionar
+  o `maven-failsafe-plugin`.
+- Asserções de resposta HTTP com `MockMvcResultMatchers` (`status()`, `header()`, `jsonPath()`). O `MockMvcTester` (
+  AssertJ-nativo) também está disponível, mas o projeto usa a API clássica por ser a mais documentada.
 
 **Cobertura atual — 10 testes unitários, `./mvnw test` em ~7s:**
 
-| Classe | Casos |
-|---|---|
+| Classe                | Casos                                                                                                                                                               |
+|-----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `LinkServiceImplTest` | hash com 8 caracteres base62; persistência com URL e `createdAt`; 500 hashes distintos; `getLinkRedirect` devolvendo a URL; `LinkNotFoundException` quando não acha |
-| `LinkControllerTest` | 201 com corpo; 400 para URL inválida; 400 para URL vazia; 302 com header `Location`; 404 em `ProblemDetail` |
+| `LinkControllerTest`  | 201 com corpo; 400 para URL inválida; 400 para URL vazia; 302 com header `Location`; 404 em `ProblemDetail`                                                         |
 
 `UrlshortenerApiApplicationIT` (o `contextLoads` do scaffold) segue como integração.
 
-Tudo já está no classpath via `spring-boot-starter-webmvc-test` (JUnit Jupiter 6.0.3, Mockito 5.23.0 + `mockito-junit-jupiter`, AssertJ 3.27.7, `spring-boot-webmvc-test`). **Nenhuma dependência nova é necessária.**
+Tudo já está no classpath via `spring-boot-starter-webmvc-test` (JUnit Jupiter 6.0.3, Mockito 5.23.0 +
+`mockito-junit-jupiter`, AssertJ 3.27.7, `spring-boot-webmvc-test`). **Nenhuma dependência nova é necessária.**
 
 ## Documentação da API (Swagger)
 
-OpenAPI 3 **gerado em tempo de execução** pelo springdoc-openapi (`org.springdoc:springdoc-openapi-starter-webmvc-ui`), não escrito à mão: o springdoc varre os `@RestController` e os DTOs e monta o schema a partir das anotações que já existem (`@PostMapping`, `@Valid`, `@NotBlank`, `@URL`). As regras de validação aparecem na documentação sem duplicação.
+OpenAPI 3 **gerado em tempo de execução** pelo springdoc-openapi (`org.springdoc:springdoc-openapi-starter-webmvc-ui`),
+não escrito à mão: o springdoc varre os `@RestController` e os DTOs e monta o schema a partir das anotações que já
+existem (`@PostMapping`, `@Valid`, `@NotBlank`, `@URL`). As regras de validação aparecem na documentação sem duplicação.
 
-- Dependência: `springdoc-openapi-starter-webmvc-ui`, **versão explícita** em `<springdoc.version>` no `pom.xml` — o springdoc não faz parte do BOM do Spring Boot, então o parent não gerencia a versão dele.
-- **Pareamento de versão é obrigatório**: springdoc **2.x = Spring Boot 3**, **3.x = Spring Boot 4**. A 3.1.1 é a última compilada contra o Boot 4.1.0 (a 3.2.x já foi para 4.1.2/4.2). Ao subir a versão do Boot, subir o springdoc junto.
+- Dependência: `springdoc-openapi-starter-webmvc-ui`, **versão explícita** em `<springdoc.version>` no `pom.xml` — o
+  springdoc não faz parte do BOM do Spring Boot, então o parent não gerencia a versão dele.
+- **Pareamento de versão é obrigatório**: springdoc **2.x = Spring Boot 3**, **3.x = Spring Boot 4**. A 3.1.1 é a última
+  compilada contra o Boot 4.1.0 (a 3.2.x já foi para 4.1.2/4.2). Ao subir a versão do Boot, subir o springdoc junto.
 - Endpoints: `/v3/api-docs` (JSON) e `/swagger-ui.html`, que responde 302 para `/swagger-ui/index.html`.
-- **Não há conflito com o `GET /{hash}`**, mas existe o risco: o redirect captura qualquer caminho de um único segmento. Mapeamento exato tem precedência sobre padrão com variável no Spring, então o `/swagger-ui.html` ganha. Todo path novo de um segmento compete com o `{hash}` — se der conflito, prefixar a API (`/links/...`) ou mover o redirect para um prefixo próprio.
-- **O `@URL` do Hibernate não aparece no schema.** O springdoc lê Jakarta Bean Validation (`@NotBlank` virou `minLength: 1` + `required`), mas ignora anotações proprietárias do Hibernate Validator. Por isso o campo `url` do `CreateLinkRequest` leva `@Schema(description, format = "uri", example)` — o `@Schema` complementa o que a validação gera, não substitui.
-- **Status HTTP tem que ser anotado à mão.** O springdoc não lê o `HttpStatus` de dentro do corpo do método: sem anotação ele assume `200` para tudo. Os endpoints usam `@ApiResponses` e declarar a lista **substitui** o 200 inferido (não soma). Ao declarar, passar o `content` explícito — `@Content(schema = @Schema(implementation = X.class))` para manter o corpo no schema, ou `@Content` vazio para resposta sem corpo (como o 302).
-- Erros são documentados com `@Schema(implementation = ProblemDetail.class)` + `mediaType = "application/problem+json"`, batendo com o que o `GlobalExceptionHandler` devolve de verdade.
+- **Não há conflito com o `GET /{hash}`**, mas existe o risco: o redirect captura qualquer caminho de um único segmento.
+  Mapeamento exato tem precedência sobre padrão com variável no Spring, então o `/swagger-ui.html` ganha. Todo path novo
+  de um segmento compete com o `{hash}` — se der conflito, prefixar a API (`/links/...`) ou mover o redirect para um
+  prefixo próprio.
+- **O `@URL` do Hibernate não aparece no schema.** O springdoc lê Jakarta Bean Validation (`@NotBlank` virou
+  `minLength: 1` + `required`), mas ignora anotações proprietárias do Hibernate Validator. Por isso o campo `url` do
+  `CreateLinkRequest` leva `@Schema(description, format = "uri", example)` — o `@Schema` complementa o que a validação
+  gera, não substitui.
+- **Status HTTP tem que ser anotado à mão.** O springdoc não lê o `HttpStatus` de dentro do corpo do método: sem
+  anotação ele assume `200` para tudo. Os endpoints usam `@ApiResponses` e declarar a lista **substitui** o 200
+  inferido (não soma). Ao declarar, passar o `content` explícito —
+  `@Content(schema = @Schema(implementation = X.class))` para manter o corpo no schema, ou `@Content` vazio para
+  resposta sem corpo (como o 302).
+- Erros são documentados com `@Schema(implementation = ProblemDetail.class)` + `mediaType = "application/problem+json"`,
+  batendo com o que o `GlobalExceptionHandler` devolve de verdade.
 - `@Operation`/`@Schema` só onde o nome do método ou do campo não é autoexplicativo.
 - Na Render (512 MB), avaliar desligar a UI em produção (`springdoc.swagger-ui.enabled=false`) e servir só o JSON.
 
 ## Modelo de dados
 
 **Link (MongoDB, coleção `Links` — com L maiúsculo)**
+
 - `_id` = `hash` (UUID → base62, 8 caracteres)
 - `originalUrl`
 - `createdAt`
 - UTMs opcionais (ver regras de negócio) — ainda não implementadas
 
-Sem soft delete e sem expiração: o link é permanente enquanto existir o documento. Não adicionar `active`, `deletedAt` ou `expiresAt` sem pedido explícito.
+Sem soft delete e sem expiração: o link é permanente enquanto existir o documento. Não adicionar `active`, `deletedAt`
+ou `expiresAt` sem pedido explícito.
 
-**TimescaleDB** (`db/schema.sql`, aplicado no primeiro start do container)
+**TimescaleDB** — o schema vive em **`db/schema.sql`**, que é a fonte da verdade (não duplicar o DDL aqui). Três
+tabelas:
 
-```sql
-CREATE EXTENSION IF NOT EXISTS timescaledb;
+| Tabela        | Papel                                                                | Forma                                         |
+|---------------|----------------------------------------------------------------------|-----------------------------------------------|
+| `links`       | réplica do cadastro, alimentada pelo CDC via upsert                  | tabela comum — é cadastro, não série temporal |
+| `cdc_offsets` | resume token do Change Stream, gravado na mesma transação da mudança | tabela comum, uma linha por stream            |
+| `clicks`      | eventos de clique vindos da fila, só INSERT                          | **hypertable** particionada por `time`        |
 
--- réplica do cadastro (tabela comum, não é série temporal)
--- nome em minúsculo: convenção SQL. No Mongo a coleção é `Links`.
-CREATE TABLE IF NOT EXISTS links (
-    hash         TEXT PRIMARY KEY,
-    original_url TEXT NOT NULL,
-    created_at   TIMESTAMPTZ
-);
+Decisões embutidas no schema:
 
--- posição do CDC
-CREATE TABLE IF NOT EXISTS cdc_offsets (
-    stream_name  TEXT PRIMARY KEY,
-    resume_token TEXT NOT NULL,
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+- **`clicks` não tem FK para `links`.** Os dois caminhos são independentes (clique pela fila, link pelo CDC), então o
+  clique pode chegar antes da replicação do link. Uma FK quebraria esse insert; o JOIN do analytics tolera a ausência
+  temporária.
+- `create_hypertable` usa `by_range('time')`, a API atual (TimescaleDB 2.13+); a forma
+  `create_hypertable('clicks', 'time')` está depreciada.
+- Só `clicks` é hypertable. Particionar `links` não faria sentido: ele sofre upsert por chave, não append por tempo.
 
--- eventos de clique (hypertable particionada por tempo)
-CREATE TABLE IF NOT EXISTS clicks (
-    time         TIMESTAMPTZ NOT NULL,
-    hash         TEXT        NOT NULL,
-    utm_source   TEXT,
-    utm_medium   TEXT,
-    utm_campaign TEXT,
-    user_agent   TEXT
-);
-SELECT create_hypertable('clicks', by_range('time'), if_not_exists => TRUE);
-```
-
-Futuro: continuous aggregates (ex.: cliques por hora) e compressão de chunks antigos.
+Futuro: continuous aggregates (ex.: cliques por hora) e compressão de chunks antigos. Índice em
+`clicks (hash, time DESC)` quando as consultas por link aparecerem — ainda não adicionado, para não otimizar antes de
+ter query real.
 
 ## Regras de negócio
 
 - Criação de link: valida URL, gera hash, persiste no Mongo e retorna `CreateLinkResponse`.
-- Redirect: `GET /{hash}` busca o link e responde 302 com header `Location`; hash inexistente → `LinkNotFoundException` → 404.
+- Redirect: `GET /{hash}` busca o link e responde 302 com header `Location`; hash inexistente →
+  `LinkNotFoundException` → 404.
 - **UTMs**: campos opcionais ("opções avançadas" na UI).
-  - Campo vazio → não gera parâmetro.
-  - UTM já presente na URL original é **sobrescrita silenciosamente** pelo valor do formulário.
+    - Campo vazio → não gera parâmetro.
+    - UTM já presente na URL original é **sobrescrita silenciosamente** pelo valor do formulário.
 - Sem autenticação: qualquer pessoa cria links e vê métricas.
 
 ## Decisões deliberadas (não "corrigir")
@@ -212,27 +252,28 @@ Futuro: continuous aggregates (ex.: cliques por hora) e compressão de chunks an
 - **Redis restrito a cache de links**; não usar para sessão ou outros fins.
 - **CDC com worker próprio é intencional** (é o objeto de estudo); não trocar por publicação manual de eventos na API.
 - **Cliques via fila, não via CDC**: decisão consciente (evento é o próprio fato; tolerância a perda).
-- **Redirect usa 302 (`HttpStatus.FOUND`), não 301**: o 301 é cacheado pelo navegador e os cliques seguintes nunca chegam à API — isso mataria o analytics, que é o objetivo do projeto. O custo é um hop a mais por clique.
+- **Redirect usa 302 (`HttpStatus.FOUND`), não 301**: o 301 é cacheado pelo navegador e os cliques seguintes nunca
+  chegam à API — isso mataria o analytics, que é o objetivo do projeto. O custo é um hop a mais por clique.
 - Endpoints públicos de bancos gerenciados são aceitáveis; a proteção é credencial + TLS.
 
 ## Ambiente de dev
 
-`docker-compose.yaml` (o serviço do Timescale ainda não está no arquivo real — ver "Estado atual"):
+`docker-compose.yaml` — serviços nomeados com sufixo `-local` para deixar claro que são só de desenvolvimento:
 
 ```yaml
 services:
   mongodb-local:
     image: mongo:8.0
     container_name: mongo-local
-    command: ["--replSet", "rs0", "--bind_ip_all"]
+    command: [ "--replSet", "rs0", "--bind_ip_all" ]
     ports:
       - "27017:27017"
     volumes:
       - mongo-data:/data/db
 
-  timescaledb:
+  timescaledb-local:
     image: timescale/timescaledb:latest-pg17
-    container_name: timescaledb
+    container_name: timescale-local
     ports:
       - "5432:5432"
     environment:
@@ -241,7 +282,7 @@ services:
       POSTGRES_DB: analytics
     volumes:
       - timescale-data:/var/lib/postgresql/data
-      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
 
 volumes:
   mongo-data:
@@ -250,7 +291,9 @@ volumes:
 
 - O Mongo **precisa** ser replica set (Change Streams dependem do oplog). Inicializar uma vez:
   `docker exec -it mongo-local mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'`
-- `schema.sql` só roda na **primeira** inicialização do volume. Mudou o schema? `docker compose down -v` ou aplicar manualmente.
+- `db/schema.sql` é montado em `/docker-entrypoint-initdb.d/` e roda só na **primeira** inicialização do volume (quando
+  o diretório de dados está vazio), em ordem alfabética do nome do arquivo. Mudou o schema? `docker compose down -v` (
+  apaga os dados) ou aplicar à mão via `psql`.
 - Redis e simulação de SQS (ex.: LocalStack) ainda a adicionar.
 
 `application.properties` (dev):
@@ -263,11 +306,13 @@ spring.datasource.password=${TIMESCALE_PASSWORD:postgres}
 cdc.enabled=true
 ```
 
-Cada propriedade usa a sintaxe `${VAR:default}`: o valor de dev é o default e produção sobrescreve por variável de ambiente, sem precisar de um segundo arquivo de perfil.
+Cada propriedade usa a sintaxe `${VAR:default}`: o valor de dev é o default e produção sobrescreve por variável de
+ambiente, sem precisar de um segundo arquivo de perfil.
 
 ## Restrições de ambiente
 
-- 512 MB de RAM no Render: atenção a dependências pesadas, heap da JVM, pools de conexão e ao worker dividindo memória com a API.
+- 512 MB de RAM no Render: atenção a dependências pesadas, heap da JVM, pools de conexão e ao worker dividindo memória
+  com a API.
 - Segredos apenas por variáveis de ambiente; nunca commitar credenciais.
 - Python (dashboard): `python-dotenv` local, `st.secrets` em produção, com fallback try/except.
 
@@ -280,8 +325,10 @@ docker compose up -d                 # Mongo + Timescale
 ./mvnw test -Dtest=LinkServiceImplTest   # uma classe só
 ./mvnw clean package                 # build do jar
 # Swagger UI: http://localhost:8080/swagger-ui.html   |   JSON: http://localhost:8080/v3/api-docs
-docker exec -it timescaledb psql -U postgres -d analytics -c "\dx"   # confere extensão
-docker exec -it timescaledb psql -U postgres -d analytics -c "SELECT * FROM links;"
+docker exec -it timescale-local psql -U postgres -d analytics -c "\dx"           # confere extensão
+docker exec -it timescale-local psql -U postgres -d analytics -c "\dt"           # tabelas criadas
+docker exec -it timescale-local psql -U postgres -d analytics -c "SELECT * FROM timescaledb_information.hypertables;"
+docker exec -it timescale-local psql -U postgres -d analytics -c "SELECT * FROM links;"
 ```
 
 ## Estado atual
@@ -297,8 +344,9 @@ docker exec -it timescaledb psql -U postgres -d analytics -c "SELECT * FROM link
 - [x] `@Schema` no campo `url` do `CreateLinkRequest` (`format: uri` + example)
 - [x] Testes unitários: `LinkServiceImplTest` (Mockito) + `LinkControllerTest` (`@WebMvcTest`), 10 casos
 - [ ] `maven-failsafe-plugin` para rodar os `*IT` (hoje o `./mvnw test` só roda os unitários)
-- [ ] Docker Compose com TimescaleDB
-- [ ] `schema.sql` do Timescale
+- [x] Docker Compose com TimescaleDB (`timescaledb-local`, pg17)
+- [x] `db/schema.sql` do Timescale (`links`, `cdc_offsets`, `clicks` como hypertable)
+- [ ] Subir o stack e validar o schema (`\dx`, `\dt`, `timescaledb_information.hypertables`)
 - [ ] Dependências do lado analítico (`spring-boot-starter-jdbc` + `org.postgresql:postgresql`)
 - [ ] `LinkCdcWorker` (Change Stream → upsert + resume token)
 - [ ] Snapshot inicial do CDC
@@ -315,6 +363,7 @@ Autenticação, links por usuário, worker como processo separado e deploy de pr
 ## Pontos em aberto
 
 - Tratamento de colisão de hash.
-- Lambda de cliques: linguagem e forma de deploy (SAM, Serverless, console), ou trocar por um consumidor SQS no próprio Spring.
+- Lambda de cliques: linguagem e forma de deploy (SAM, Serverless, console), ou trocar por um consumidor SQS no próprio
+  Spring.
 - Simular SQS em dev (LocalStack?).
 - Mongo em produção (Atlas ou outro) e onde hospedar o worker.

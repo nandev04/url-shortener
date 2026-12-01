@@ -8,5 +8,21 @@ services:
     volumes:
       - mongo-data:/data/db
 
+  timescaledb-local:
+    image: timescale/timescaledb:latest-pg17
+    container_name: timescale-local
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: analytics
+    volumes:
+      - timescale-data:/var/lib/postgresql/data
+      # Scripts em docker-entrypoint-initdb.d rodam em ordem alfabetica, e SO quando
+      # o diretorio de dados esta vazio (primeira subida do volume).
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
 volumes:
   mongo-data:
+  timescale-data:
