@@ -10,13 +10,11 @@ import java.time.Instant;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Getter
 @Document(collection = "Links")
 public class Link {
     @Id
-    private String shortCode;
+    private String hash;
     private String originalUrl;
     private Instant createdAt;
-    private Long expiresAt;
 
 }

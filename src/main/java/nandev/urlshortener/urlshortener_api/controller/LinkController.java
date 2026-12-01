@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nandev.urlshortener.urlshortener_api.dto.CreateLinkRequest;
 import nandev.urlshortener.urlshortener_api.dto.CreateLinkResponse;
-import nandev.urlshortener.urlshortener_api.dto.GetLinkResponse;
 import nandev.urlshortener.urlshortener_api.model.Link;
 import nandev.urlshortener.urlshortener_api.service.LinkService;
 import org.springframework.http.HttpStatus;
@@ -26,9 +25,9 @@ public class LinkController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @GetMapping("/{shortCode}")
-    public ResponseEntity<Void> redirect(@PathVariable String shortCode) {
-        String originalUrl = linkService.getLinkRedirect(shortCode);
+    @GetMapping("/{hash}")
+    public ResponseEntity<Void> redirect(@PathVariable String hash) {
+        String originalUrl = linkService.getLinkRedirect(hash);
         return ResponseEntity
                 .status(HttpStatus.FOUND)
                 .location(URI.create(originalUrl))

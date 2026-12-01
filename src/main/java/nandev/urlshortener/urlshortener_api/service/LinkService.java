@@ -7,5 +7,5 @@ import nandev.urlshortener.urlshortener_api.model.Link;
 public interface LinkService {
     Link createShortUrl(CreateLinkRequest createLinkRequest);
 
-    String getLinkRedirect(String shortCode);
+    String getLinkRedirect(String hash);
 }
